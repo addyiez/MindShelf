@@ -1,5 +1,7 @@
 package com.mindshelf.knowledge;
 
+import com.mindshelf.ai.AiPromptService;
+import com.mindshelf.ai.AiTextGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -18,6 +20,12 @@ class KnowledgeItemServiceTest {
     @Mock
     private KnowledgeItemRepository knowledgeItemRepository;
 
+    @Mock
+    private AiTextGenerator aiTextGenerator;
+
+    @Mock
+    private AiPromptService aiPromptService;
+
     @InjectMocks
     private KnowledgeItemService knowledgeItemService;
 
@@ -30,7 +38,15 @@ class KnowledgeItemServiceTest {
         );
 
         when(knowledgeItemRepository.save(any(KnowledgeItem.class)))
-                .thenReturn(item);
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        when(aiPromptService.buildSummaryPrompt(
+                "Spring Boot Guide",
+                "Learning Spring Boot"
+        )).thenReturn("Generate a summary");
+
+        when(aiTextGenerator.generateText("Generate a summary"))
+                .thenReturn("Spring Boot is a Java framework.");
 
         KnowledgeItem result = knowledgeItemService.createKnowledgeItem(
                 "Spring Boot Guide",
@@ -40,9 +56,37 @@ class KnowledgeItemServiceTest {
 
         assertNotNull(result);
         assertEquals("Spring Boot Guide", result.getTitle());
-        assertEquals(KnowledgeItemStatus.PENDING, result.getStatus());
+        assertEquals("Spring Boot is a Java framework.", result.getSummary());
+        assertEquals(KnowledgeItemStatus.COMPLETED, result.getStatus());
 
-        verify(knowledgeItemRepository).save(any(KnowledgeItem.class));
+        verify(knowledgeItemRepository, times(3))
+                .save(any(KnowledgeItem.class));
+        verify(aiTextGenerator).generateText("Generate a summary");
+    }
+
+    @Test
+    void shouldSaveKnowledgeItemWhenAiGenerationFails() {
+        when(knowledgeItemRepository.save(any(KnowledgeItem.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        when(aiPromptService.buildSummaryPrompt(anyString(), anyString()))
+                .thenReturn("Generate a summary");
+
+        when(aiTextGenerator.generateText(anyString()))
+                .thenThrow(new RuntimeException("AI provider unavailable"));
+
+        KnowledgeItem result = knowledgeItemService.createKnowledgeItem(
+                "Java Guide",
+                null,
+                "Java learning material"
+        );
+
+        assertNotNull(result);
+        assertEquals(KnowledgeItemStatus.FAILED, result.getStatus());
+        assertNull(result.getSummary());
+
+        verify(knowledgeItemRepository, times(3))
+                .save(any(KnowledgeItem.class));
     }
 
     @Test
