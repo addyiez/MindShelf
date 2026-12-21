@@ -1,5 +1,6 @@
 package com.mindshelf.exception;
 
+import com.mindshelf.capture.WebpageExtractionException;
 import com.mindshelf.knowledge.KnowledgeItemNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,19 @@ public class GlobalExceptionHandler {
     ) {
         return buildErrorResponse(
                 HttpStatus.NOT_FOUND,
+                exception.getMessage(),
+                request.getRequestURI(),
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(WebpageExtractionException.class)
+    public ResponseEntity<ApiErrorResponseDto> handleWebpageExtraction(
+            WebpageExtractionException exception,
+            HttpServletRequest request
+    ) {
+        return buildErrorResponse(
+                exception.getStatus(),
                 exception.getMessage(),
                 request.getRequestURI(),
                 Map.of()
