@@ -16,7 +16,7 @@ import java.util.List;
 @Service
 @Profile("!test")
 @RequiredArgsConstructor
-public class KnowledgeIndexingService {
+public class KnowledgeIndexingService implements KnowledgeIndexer{
 
     private static final String KNOWLEDGE_ITEM_ID =
             "knowledgeItemId";
@@ -24,6 +24,7 @@ public class KnowledgeIndexingService {
     private final KnowledgeChunkService knowledgeChunkService;
     private final VectorStore vectorStore;
 
+    @Override
     @Transactional
     public void indexKnowledgeItem(KnowledgeItem knowledgeItem) {
 
@@ -73,6 +74,7 @@ public class KnowledgeIndexingService {
         }
     }
 
+    @Override
     @Transactional
     public void deleteKnowledgeItemVectors(Long knowledgeItemId) {
 

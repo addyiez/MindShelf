@@ -1,92 +1,62 @@
 package com.mindshelf.knowledge;
 
-import com.mindshelf.ai.AiPromptService;
-import com.mindshelf.ai.AiTextGenerator;
+import com.mindshelf.retrieval.KnowledgeIndexer;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @Transactional
+@RequiredArgsConstructor
 public class KnowledgeItemService {
 
     private final KnowledgeItemRepository knowledgeItemRepository;
-    private final AiTextGenerator aiTextGenerator;
-    private final AiPromptService aiPromptService;
+    private final KnowledgeProcessingService knowledgeProcessingService;
+    private final KnowledgeIndexer knowledgeIndexer;
 
-    public KnowledgeItemService(
-            KnowledgeItemRepository knowledgeItemRepository,
-            AiTextGenerator aiTextGenerator,
-            AiPromptService aiPromptService
-    ) {
-        this.knowledgeItemRepository = knowledgeItemRepository;
-        this.aiTextGenerator = aiTextGenerator;
-        this.aiPromptService = aiPromptService;
-    }
-
-    // Create and automatically summarize a knowledge item
+    // Create and automatically process a knowledge item
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public KnowledgeItem createKnowledgeItem(
             String title,
             String sourceUrl,
             String content
     ) {
-        KnowledgeItem item = new KnowledgeItem(title, sourceUrl, content);
+        KnowledgeItem item = new KnowledgeItem(
+                title,
+                sourceUrl,
+                content
+        );
 
-        // Save the item before calling the AI provider.
         item = knowledgeItemRepository.save(item);
 
-        try {
-            item.setStatus(KnowledgeItemStatus.PROCESSING);
-            item = knowledgeItemRepository.save(item);
+        item = knowledgeProcessingService.summarizeKnowledgeItem(item);
 
-            String prompt = aiPromptService.buildSummaryPrompt(
-                    item.getTitle(),
-                    item.getContent()
-            );
-
-            String summary = aiTextGenerator.generateText(prompt);
-
-            if (summary == null || summary.isBlank()) {
-                throw new IllegalStateException(
-                        "AI provider returned an empty summary"
-                );
-            }
-
-            item.setSummary(summary.trim());
-            item.setStatus(KnowledgeItemStatus.COMPLETED);
-
-        } catch (Exception exception) {
-            item.setStatus(KnowledgeItemStatus.FAILED);
-        }
-
-        return knowledgeItemRepository.save(item);
+        return knowledgeProcessingService.indexKnowledgeItem(item);
     }
 
     // Retrieve all knowledge items
     @Transactional(readOnly = true)
     public List<KnowledgeItem> getAllKnowledgeItems() {
+
         return knowledgeItemRepository.findAll();
     }
 
     // Retrieve a knowledge item by ID
     @Transactional(readOnly = true)
     public KnowledgeItem getKnowledgeItemById(Long id) {
+
         return knowledgeItemRepository.findById(id)
                 .orElseThrow(() ->
                         new KnowledgeItemNotFoundException(id)
                 );
     }
 
-    // Delete a knowledge item
-    public void deleteKnowledgeItem(Long id) {
-        KnowledgeItem item = getKnowledgeItemById(id);
-        knowledgeItemRepository.delete(item);
-    }
-
-    // Update a knowledge item
+    // Update and reprocess a knowledge item
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public KnowledgeItem updateKnowledgeItem(
             Long id,
             String title,
@@ -95,10 +65,58 @@ public class KnowledgeItemService {
     ) {
         KnowledgeItem item = getKnowledgeItemById(id);
 
+        boolean titleChanged =
+                !Objects.equals(item.getTitle(), title);
+
+        boolean contentChanged =
+                !Objects.equals(item.getContent(), content);
+
+        boolean sourceUrlChanged =
+                !Objects.equals(item.getSourceUrl(), sourceUrl);
+
+        boolean summaryRequired =
+                titleChanged || contentChanged;
+
+        boolean indexingRequired =
+                summaryRequired || sourceUrlChanged;
+
+        if (!indexingRequired) {
+            return item;
+        }
+
         item.setTitle(title);
         item.setSourceUrl(sourceUrl);
         item.setContent(content);
 
-        return knowledgeItemRepository.save(item);
+        if (summaryRequired) {
+
+            item.setSummary(null);
+            item.setStatus(KnowledgeItemStatus.PENDING);
+        }
+
+        item.setIndexingStatus(
+                KnowledgeIndexingStatus.PENDING
+        );
+
+        item = knowledgeItemRepository.save(item);
+
+        if (summaryRequired) {
+
+            item = knowledgeProcessingService
+                    .summarizeKnowledgeItem(item);
+        }
+
+        return knowledgeProcessingService
+                .indexKnowledgeItem(item);
+    }
+
+    // Delete a knowledge item and its associated vectors
+    public void deleteKnowledgeItem(Long id) {
+
+        KnowledgeItem item = getKnowledgeItemById(id);
+
+        knowledgeIndexer.deleteKnowledgeItemVectors(id);
+
+        knowledgeItemRepository.delete(item);
     }
 }

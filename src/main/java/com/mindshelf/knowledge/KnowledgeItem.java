@@ -34,6 +34,11 @@ public class KnowledgeItem {
     @Column(nullable = false, length = 20)
     private KnowledgeItemStatus status = KnowledgeItemStatus.PENDING;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private KnowledgeIndexingStatus indexingStatus =
+            KnowledgeIndexingStatus.PENDING;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

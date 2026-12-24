@@ -9,6 +9,7 @@ public record KnowledgeItemResponseDto(
         String content,
         String summary,
         KnowledgeItemStatus status,
+        KnowledgeIndexingStatus indexingStatus,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -21,6 +22,7 @@ public record KnowledgeItemResponseDto(
                 item.getContent(),
                 item.getSummary(),
                 item.getStatus(),
+                item.getIndexingStatus(),
                 item.getCreatedAt(),
                 item.getUpdatedAt()
         );
