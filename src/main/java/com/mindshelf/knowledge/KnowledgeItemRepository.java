@@ -2,5 +2,12 @@ package com.mindshelf.knowledge;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface KnowledgeItemRepository extends JpaRepository<KnowledgeItem, Long> {
+import java.util.List;
+
+public interface KnowledgeItemRepository
+        extends JpaRepository<KnowledgeItem, Long> {
+
+    List<KnowledgeItem> findByIndexingStatusOrderByIdAsc(
+            KnowledgeIndexingStatus indexingStatus
+    );
 }

@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -152,5 +153,111 @@ class KnowledgeItemRepositoryTest {
 
         // Assert
         assertEquals(content, result.getContent());
+    }
+
+    @Test
+    void shouldReturnOnlyPendingKnowledgeItemsOrderedById() {
+
+        KnowledgeItem firstPendingItem = new KnowledgeItem(
+                "Spring Boot",
+                null,
+                "Spring Boot content"
+        );
+
+        firstPendingItem.setIndexingStatus(
+                KnowledgeIndexingStatus.PENDING
+        );
+
+        KnowledgeItem completedItem = new KnowledgeItem(
+                "Redis",
+                null,
+                "Redis content"
+        );
+
+        completedItem.setIndexingStatus(
+                KnowledgeIndexingStatus.COMPLETED
+        );
+
+        KnowledgeItem secondPendingItem = new KnowledgeItem(
+                "PostgreSQL",
+                null,
+                "PostgreSQL content"
+        );
+
+        secondPendingItem.setIndexingStatus(
+                KnowledgeIndexingStatus.PENDING
+        );
+
+        KnowledgeItem failedItem = new KnowledgeItem(
+                "Docker",
+                null,
+                "Docker content"
+        );
+
+        failedItem.setIndexingStatus(
+                KnowledgeIndexingStatus.FAILED
+        );
+
+        knowledgeItemRepository.saveAllAndFlush(
+                List.of(
+                        firstPendingItem,
+                        completedItem,
+                        secondPendingItem,
+                        failedItem
+                )
+        );
+
+        entityManager.clear();
+
+        List<KnowledgeItem> results =
+                knowledgeItemRepository
+                        .findByIndexingStatusOrderByIdAsc(
+                                KnowledgeIndexingStatus.PENDING
+                        );
+
+        assertEquals(2, results.size());
+
+        assertEquals(
+                firstPendingItem.getId(),
+                results.get(0).getId()
+        );
+
+        assertEquals(
+                secondPendingItem.getId(),
+                results.get(1).getId()
+        );
+
+        assertTrue(
+                results.stream().allMatch(item ->
+                        item.getIndexingStatus()
+                                == KnowledgeIndexingStatus.PENDING
+                )
+        );
+    }
+
+    @Test
+    void shouldReturnEmptyListWhenNoPendingKnowledgeItemsExist() {
+
+        KnowledgeItem completedItem = new KnowledgeItem(
+                "Spring Boot",
+                null,
+                "Spring Boot content"
+        );
+
+        completedItem.setIndexingStatus(
+                KnowledgeIndexingStatus.COMPLETED
+        );
+
+        knowledgeItemRepository.saveAndFlush(completedItem);
+
+        entityManager.clear();
+
+        List<KnowledgeItem> results =
+                knowledgeItemRepository
+                        .findByIndexingStatusOrderByIdAsc(
+                                KnowledgeIndexingStatus.PENDING
+                        );
+
+        assertTrue(results.isEmpty());
     }
 }
