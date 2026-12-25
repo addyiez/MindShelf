@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import com.mindshelf.rag.RagGenerationException;
 
 import java.time.Instant;
 import java.util.Map;
@@ -62,6 +63,20 @@ public class GlobalExceptionHandler {
                 "Request validation failed",
                 request.getRequestURI(),
                 validationErrors
+        );
+    }
+
+    // Handles failures from the AI answer generation service.
+    @ExceptionHandler(RagGenerationException.class)
+    public ResponseEntity<ApiErrorResponseDto> handleRagGeneration(
+            RagGenerationException exception,
+            HttpServletRequest request
+    ) {
+        return buildErrorResponse(
+                HttpStatus.BAD_GATEWAY,
+                exception.getMessage(),
+                request.getRequestURI(),
+                Map.of()
         );
     }
 
