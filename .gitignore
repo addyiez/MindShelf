@@ -38,7 +38,7 @@ effective-pom.xml
 # Local application configuration
 src/main/resources/application.properties
 
-# Environment variables and secrets
+# Ignore local environment files containing secrets.
 .env
 .env.*
 !.env.example
