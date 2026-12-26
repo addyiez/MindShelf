@@ -1,22 +1,40 @@
 package com.mindshelf.knowledge;
 
+import com.mindshelf.auth.User;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.util.Objects;
 
+// Represents a saved knowledge item belonging to a MindShelf user.
 @Entity
-@Table(name = "knowledge_items")
+@Table(
+        name = "knowledge_items",
+        indexes = {
+                @Index(
+                        name = "idx_knowledge_items_user_id",
+                        columnList = "user_id"
+                )
+        }
+)
 @Getter
 @Setter
-@NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class KnowledgeItem {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    // Defines the mandatory and immutable owner of a knowledge item.
+    @Setter(AccessLevel.NONE)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false, updatable = false)
+    private User user;
 
     @Column(nullable = false, length = 500)
     private String title;
@@ -32,7 +50,8 @@ public class KnowledgeItem {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private KnowledgeItemStatus status = KnowledgeItemStatus.PENDING;
+    private KnowledgeItemStatus status =
+            KnowledgeItemStatus.PENDING;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -45,21 +64,37 @@ public class KnowledgeItem {
     @Column(nullable = false)
     private Instant updatedAt;
 
-    public KnowledgeItem(String title, String sourceUrl, String content) {
+    // Creates a knowledge item associated with its owner.
+    public KnowledgeItem(
+            User user,
+            String title,
+            String sourceUrl,
+            String content
+    ) {
+        this.user = Objects.requireNonNull(
+                user,
+                "Knowledge item owner is required"
+        );
+
         this.title = title;
         this.sourceUrl = sourceUrl;
         this.content = content;
     }
 
+    // Initializes timestamps when a knowledge item is created.
     @PrePersist
     protected void onCreate() {
+
         Instant now = Instant.now();
-        this.createdAt = now;
-        this.updatedAt = now;
+
+        createdAt = now;
+        updatedAt = now;
     }
 
+    // Updates the modification timestamp before persistence.
     @PreUpdate
     protected void onUpdate() {
-        this.updatedAt = Instant.now();
+
+        updatedAt = Instant.now();
     }
 }

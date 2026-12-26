@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+// Splits knowledge content into chunks with ownership metadata.
 @Service
 public class KnowledgeChunkService {
 
@@ -28,6 +29,7 @@ public class KnowledgeChunkService {
                     .withKeepSeparator(KEEP_SEPARATOR)
                     .build();
 
+    // Splits non-empty content into smaller indexable documents.
     public List<Document> chunkContent(String content) {
 
         if (content == null || content.isBlank()) {
@@ -41,6 +43,7 @@ public class KnowledgeChunkService {
         return textSplitter.apply(List.of(document));
     }
 
+    // Creates knowledge chunks containing item and owner metadata.
     public List<Document> chunkKnowledgeItem(
             KnowledgeItem knowledgeItem) {
 
@@ -56,6 +59,17 @@ public class KnowledgeChunkService {
             );
         }
 
+        if (knowledgeItem.getUser() == null
+                || knowledgeItem.getUser().getId() == null
+                || knowledgeItem.getUser().getId() <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Knowledge item must have a valid owner before chunking"
+            );
+        }
+
+        Long userId = knowledgeItem.getUser().getId();
+
         List<Document> chunks =
                 chunkContent(knowledgeItem.getContent());
 
@@ -68,6 +82,7 @@ public class KnowledgeChunkService {
             Map<String, Object> metadata =
                     new HashMap<>(chunk.getMetadata());
 
+            metadata.put("userId", userId);
             metadata.put("knowledgeItemId", knowledgeItem.getId());
             metadata.put("title", knowledgeItem.getTitle());
             metadata.put("chunkIndex", index);

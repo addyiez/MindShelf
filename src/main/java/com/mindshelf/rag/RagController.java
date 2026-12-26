@@ -1,5 +1,6 @@
 package com.mindshelf.rag;
 
+import com.mindshelf.auth.AuthenticatedUserProvider;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -8,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// Exposes the question-answering capabilities of the RAG engine.
+// Exposes question answering across the authenticated user's knowledge.
 @RestController
 @RequestMapping("/api/v1/ask")
 @Profile("!test")
@@ -16,12 +17,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class RagController {
 
     private final RagService ragService;
+    private final AuthenticatedUserProvider authenticatedUserProvider;
 
-    // Accepts a question and returns a grounded answer with sources.
+    // Returns a grounded answer using the authenticated user's knowledge.
     @PostMapping
     public RagResponseDto ask(
             @Valid @RequestBody RagRequestDto request
     ) {
-        return ragService.ask(request);
+
+        Long userId =
+                authenticatedUserProvider.getCurrentUserId();
+
+        return ragService.ask(
+                userId,
+                request
+        );
     }
 }

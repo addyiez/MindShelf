@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
+// Reindexes pending knowledge items with assigned ownership.
 @Slf4j
 @Component
 @Profile("!test")
@@ -28,23 +29,27 @@ public class KnowledgeIndexBackfillRunner implements ApplicationRunner {
     private final KnowledgeItemRepository knowledgeItemRepository;
     private final KnowledgeProcessingService knowledgeProcessingService;
 
+    // Processes pending owned knowledge items during application startup.
     @Override
     public void run(ApplicationArguments args) {
 
-        log.info("Starting knowledge indexing backfill");
+        log.info("Starting ownership-aware knowledge indexing backfill");
 
         List<KnowledgeItem> pendingItems =
-                knowledgeItemRepository.findByIndexingStatusOrderByIdAsc(
-                        KnowledgeIndexingStatus.PENDING
-                );
+                knowledgeItemRepository
+                        .findByIndexingStatusAndUserIsNotNullOrderByIdAsc(
+                                KnowledgeIndexingStatus.PENDING
+                        );
 
         if (pendingItems.isEmpty()) {
-            log.info("No pending knowledge items found");
+
+            log.info("No pending owned knowledge items found");
+
             return;
         }
 
         log.info(
-                "Found {} pending knowledge items",
+                "Found {} pending owned knowledge items",
                 pendingItems.size()
         );
 
@@ -54,6 +59,7 @@ public class KnowledgeIndexBackfillRunner implements ApplicationRunner {
         for (KnowledgeItem item : pendingItems) {
 
             try {
+
                 log.info(
                         "Indexing knowledge item with ID {}",
                         item.getId()
@@ -73,6 +79,7 @@ public class KnowledgeIndexBackfillRunner implements ApplicationRunner {
                     );
 
                 } else {
+
                     failed++;
 
                     log.warn(

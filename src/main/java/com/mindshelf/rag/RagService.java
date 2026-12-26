@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-// Orchestrates knowledge retrieval and grounded AI answer generation.
+// Orchestrates user-scoped retrieval and grounded AI answer generation.
 @Slf4j
 @Service
 @Profile("!test")
@@ -26,8 +26,18 @@ public class RagService {
     private final RagPromptService ragPromptService;
     private final AiTextGenerator aiTextGenerator;
 
-    // Retrieves relevant knowledge and generates a grounded answer.
-    public RagResponseDto ask(RagRequestDto request) {
+    // Retrieves user-owned knowledge and generates a grounded answer.
+    public RagResponseDto ask(
+            Long userId,
+            RagRequestDto request
+    ) {
+
+        if (userId == null || userId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "Valid user ID is required"
+            );
+        }
 
         String question = request.question().trim();
 
@@ -38,11 +48,17 @@ public class RagService {
                 );
 
         List<KnowledgeSearchResponseDto> searchResults =
-                knowledgeSearchService.search(searchRequest);
+                knowledgeSearchService.search(
+                        userId,
+                        searchRequest
+                );
 
         if (searchResults.isEmpty()) {
 
-            log.debug("No relevant knowledge found for RAG request");
+            log.debug(
+                    "No relevant knowledge found for RAG request from user {}",
+                    userId
+            );
 
             return buildNoContextResponse(question);
         }
@@ -60,7 +76,8 @@ public class RagService {
                 .toList();
 
         log.debug(
-                "RAG answer generated using {} knowledge sources",
+                "RAG answer generated for user {} using {} knowledge sources",
+                userId,
                 sources.size()
         );
 
@@ -78,7 +95,9 @@ public class RagService {
         String answer;
 
         try {
+
             answer = aiTextGenerator.generateText(prompt);
+
         } catch (Exception exception) {
 
             log.warn("AI answer generation failed");
@@ -90,6 +109,7 @@ public class RagService {
         }
 
         if (answer == null || answer.isBlank()) {
+
             throw new RagGenerationException(
                     "AI provider returned an empty answer"
             );
@@ -102,6 +122,7 @@ public class RagService {
     private RagResponseDto buildNoContextResponse(
             String question
     ) {
+
         return new RagResponseDto(
                 question,
                 NO_CONTEXT_MESSAGE,
@@ -114,6 +135,7 @@ public class RagService {
     private RagSourceDto mapToSource(
             KnowledgeSearchResponseDto result
     ) {
+
         return new RagSourceDto(
                 result.knowledgeItemId(),
                 result.title(),

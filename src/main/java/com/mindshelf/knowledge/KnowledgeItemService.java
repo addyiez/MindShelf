@@ -1,5 +1,8 @@
 package com.mindshelf.knowledge;
 
+import com.mindshelf.auth.User;
+import com.mindshelf.auth.UserRepository;
+import com.mindshelf.auth.exception.UserNotFoundException;
 import com.mindshelf.retrieval.KnowledgeIndexer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -9,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Objects;
 
+// Manages user-owned knowledge items and their processing lifecycle.
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -17,15 +21,22 @@ public class KnowledgeItemService {
     private final KnowledgeItemRepository knowledgeItemRepository;
     private final KnowledgeProcessingService knowledgeProcessingService;
     private final KnowledgeIndexer knowledgeIndexer;
+    private final UserRepository userRepository;
 
-    // Create and automatically process a knowledge item
+    // Creates and automatically processes a knowledge item for a user.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public KnowledgeItem createKnowledgeItem(
+            Long userId,
             String title,
             String sourceUrl,
             String content
     ) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(UserNotFoundException::new);
+
         KnowledgeItem item = new KnowledgeItem(
+                user,
                 title,
                 sourceUrl,
                 content
@@ -33,37 +44,48 @@ public class KnowledgeItemService {
 
         item = knowledgeItemRepository.save(item);
 
-        item = knowledgeProcessingService.summarizeKnowledgeItem(item);
+        item = knowledgeProcessingService
+                .summarizeKnowledgeItem(item);
 
-        return knowledgeProcessingService.indexKnowledgeItem(item);
+        return knowledgeProcessingService
+                .indexKnowledgeItem(item);
     }
 
-    // Retrieve all knowledge items
+    // Retrieves all knowledge items belonging to a user.
     @Transactional(readOnly = true)
-    public List<KnowledgeItem> getAllKnowledgeItems() {
+    public List<KnowledgeItem> getAllKnowledgeItems(
+            Long userId
+    ) {
 
-        return knowledgeItemRepository.findAll();
+        return knowledgeItemRepository.findByUserId(userId);
     }
 
-    // Retrieve a knowledge item by ID
+    // Retrieves a knowledge item only if it belongs to the user.
     @Transactional(readOnly = true)
-    public KnowledgeItem getKnowledgeItemById(Long id) {
+    public KnowledgeItem getKnowledgeItemById(
+            Long userId,
+            Long id
+    ) {
 
-        return knowledgeItemRepository.findById(id)
+        return knowledgeItemRepository
+                .findByIdAndUserId(id, userId)
                 .orElseThrow(() ->
                         new KnowledgeItemNotFoundException(id)
                 );
     }
 
-    // Update and reprocess a knowledge item
+    // Updates and reprocesses a knowledge item owned by the user.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public KnowledgeItem updateKnowledgeItem(
+            Long userId,
             Long id,
             String title,
             String sourceUrl,
             String content
     ) {
-        KnowledgeItem item = getKnowledgeItemById(id);
+
+        KnowledgeItem item =
+                getKnowledgeItemById(userId, id);
 
         boolean titleChanged =
                 !Objects.equals(item.getTitle(), title);
@@ -91,7 +113,10 @@ public class KnowledgeItemService {
         if (summaryRequired) {
 
             item.setSummary(null);
-            item.setStatus(KnowledgeItemStatus.PENDING);
+
+            item.setStatus(
+                    KnowledgeItemStatus.PENDING
+            );
         }
 
         item.setIndexingStatus(
@@ -110,12 +135,12 @@ public class KnowledgeItemService {
                 .indexKnowledgeItem(item);
     }
 
-    // Delete a knowledge item and its associated vectors
-    public void deleteKnowledgeItem(Long id) {
+    // Deletes an owned knowledge item and its associated vectors.
+    public void deleteKnowledgeItem(Long userId, Long id) {
 
-        KnowledgeItem item = getKnowledgeItemById(id);
+        KnowledgeItem item = getKnowledgeItemById(userId, id);
 
-        knowledgeIndexer.deleteKnowledgeItemVectors(id);
+        knowledgeIndexer.deleteKnowledgeItemVectors(userId, id);
 
         knowledgeItemRepository.delete(item);
     }
