@@ -7,17 +7,22 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+// Verifies webpage title extraction, content cleanup and text preservation.
 class WebpageHtmlExtractionTest {
 
     private WebpageContentExtractor webpageContentExtractor;
 
+    // Initializes the webpage extractor before each test.
     @BeforeEach
     void setUp() {
+
         webpageContentExtractor = new WebpageContentExtractor();
     }
 
+    // Verifies that Open Graph titles take priority over document titles.
     @Test
     void shouldExtractOpenGraphTitle() {
+
         Document document = Jsoup.parse("""
                 <html>
                     <head>
@@ -31,13 +36,16 @@ class WebpageHtmlExtractionTest {
                 </html>
                 """);
 
-        String title = webpageContentExtractor.extractTitle(document);
+        String title =
+                webpageContentExtractor.extractTitle(document);
 
         assertEquals("Spring Boot Guide", title);
     }
 
+    // Verifies that the document title is used when Open Graph is missing.
     @Test
     void shouldFallbackToDocumentTitle() {
+
         Document document = Jsoup.parse("""
                 <html>
                     <head>
@@ -49,13 +57,16 @@ class WebpageHtmlExtractionTest {
                 </html>
                 """);
 
-        String title = webpageContentExtractor.extractTitle(document);
+        String title =
+                webpageContentExtractor.extractTitle(document);
 
         assertEquals("Java Documentation", title);
     }
 
+    // Verifies that webpages without titles receive a default title.
     @Test
     void shouldReturnDefaultTitleWhenTitleIsMissing() {
+
         Document document = Jsoup.parse("""
                 <html>
                     <body>
@@ -64,13 +75,16 @@ class WebpageHtmlExtractionTest {
                 </html>
                 """);
 
-        String title = webpageContentExtractor.extractTitle(document);
+        String title =
+                webpageContentExtractor.extractTitle(document);
 
         assertEquals("Untitled webpage", title);
     }
 
+    // Verifies that article content is extracted in its original order.
     @Test
     void shouldExtractArticleContent() {
+
         Document document = Jsoup.parse("""
                 <html>
                     <body>
@@ -101,8 +115,10 @@ class WebpageHtmlExtractionTest {
         assertEquals(expected, content);
     }
 
+    // Verifies that unwanted webpage elements are excluded from content.
     @Test
     void shouldRemoveUnwantedElements() {
+
         Document document = Jsoup.parse("""
                 <html>
                     <body>
@@ -142,7 +158,10 @@ class WebpageHtmlExtractionTest {
                 webpageContentExtractor.extractMainContent(document);
 
         assertTrue(content.contains("Java Guide"));
-        assertTrue(content.contains("Java is a programming language."));
+
+        assertTrue(content.contains(
+                "Java is a programming language."
+        ));
 
         assertFalse(content.contains("Website header"));
         assertFalse(content.contains("Navigation menu"));
@@ -152,8 +171,10 @@ class WebpageHtmlExtractionTest {
         assertFalse(content.contains("Website footer"));
     }
 
+    // Verifies that body content is used when main content is unavailable.
     @Test
     void shouldFallbackToBodyWhenMainContentIsMissing() {
+
         Document document = Jsoup.parse("""
                 <html>
                     <body>
@@ -172,8 +193,10 @@ class WebpageHtmlExtractionTest {
         );
     }
 
+    // Verifies that webpages without readable text return empty content.
     @Test
     void shouldReturnEmptyContentWhenNoReadableTextExists() {
+
         Document document = Jsoup.parse("""
                 <html>
                     <body>
@@ -193,8 +216,10 @@ class WebpageHtmlExtractionTest {
         assertTrue(content.isBlank());
     }
 
+    // Verifies that Unicode characters are preserved during extraction.
     @Test
     void shouldPreserveUnicodeCharacters() {
+
         String originalContent =
                 "If you\u2019re learning Java \u2014 "
                         + "OpenJDK\u2122 is a great choice.";
@@ -215,8 +240,10 @@ class WebpageHtmlExtractionTest {
         assertEquals(originalContent, content);
     }
 
+    // Verifies that content extraction does not mutate the original document.
     @Test
     void shouldNotModifyOriginalDocument() {
+
         Document document = Jsoup.parse("""
                 <html>
                     <body>
@@ -233,6 +260,7 @@ class WebpageHtmlExtractionTest {
         webpageContentExtractor.extractMainContent(document);
 
         assertNotNull(document.selectFirst("nav"));
+
         assertEquals(
                 "Navigation menu",
                 document.selectFirst("nav").text()

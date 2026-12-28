@@ -1,23 +1,30 @@
 package com.mindshelf.retrieval;
 
+import com.mindshelf.auth.User;
 import com.mindshelf.knowledge.KnowledgeIndexingStatus;
 import com.mindshelf.knowledge.KnowledgeItem;
 import com.mindshelf.knowledge.KnowledgeItemRepository;
+import com.mindshelf.knowledge.KnowledgeItemStatus;
 import com.mindshelf.knowledge.KnowledgeProcessingService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.ApplicationArguments;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+// Verifies background indexing of pending knowledge items.
 @ExtendWith(MockitoExtension.class)
 class KnowledgeIndexBackfillRunnerTest {
+
+    private static final Long USER_ID = 1L;
+    private static final Long OTHER_USER_ID = 2L;
 
     @Mock
     private KnowledgeItemRepository knowledgeItemRepository;
@@ -31,112 +38,111 @@ class KnowledgeIndexBackfillRunnerTest {
     @InjectMocks
     private KnowledgeIndexBackfillRunner knowledgeIndexBackfillRunner;
 
+    // Verifies that processing is skipped when no pending items exist.
     @Test
     void shouldSkipProcessingWhenNoPendingItemsExist() {
 
-        when(knowledgeItemRepository
-                .findByIndexingStatusOrderByIdAsc(
-                        KnowledgeIndexingStatus.PENDING
-                ))
-                .thenReturn(List.of());
+        preparePendingItems(List.of());
 
         knowledgeIndexBackfillRunner.run(applicationArguments);
 
         verifyNoInteractions(knowledgeProcessingService);
     }
 
+    // Verifies that a single pending knowledge item is indexed.
     @Test
     void shouldIndexSinglePendingKnowledgeItem() {
 
-        KnowledgeItem item =
-                createPendingKnowledgeItem(1L, "Spring Boot");
+        KnowledgeItem item = createPendingKnowledgeItem(
+                USER_ID,
+                1L,
+                "Spring Boot"
+        );
 
-        when(knowledgeItemRepository
-                .findByIndexingStatusOrderByIdAsc(
-                        KnowledgeIndexingStatus.PENDING
-                ))
-                .thenReturn(List.of(item));
+        preparePendingItems(List.of(item));
 
-        when(knowledgeProcessingService.indexKnowledgeItem(item))
-                .thenAnswer(invocation -> {
-                    item.setIndexingStatus(
-                            KnowledgeIndexingStatus.COMPLETED
-                    );
-                    return item;
-                });
+        prepareSuccessfulIndexing(item);
 
         knowledgeIndexBackfillRunner.run(applicationArguments);
 
         verify(knowledgeProcessingService)
                 .indexKnowledgeItem(item);
 
+        assertEquals(
+                KnowledgeIndexingStatus.COMPLETED,
+                item.getIndexingStatus()
+        );
+
         verifyNoMoreInteractions(knowledgeProcessingService);
     }
 
+    // Verifies that all pending knowledge items are indexed in order.
     @Test
     void shouldIndexAllPendingKnowledgeItems() {
 
-        KnowledgeItem firstItem =
-                createPendingKnowledgeItem(1L, "Spring Boot");
+        KnowledgeItem firstItem = createPendingKnowledgeItem(
+                USER_ID,
+                1L,
+                "Spring Boot"
+        );
 
-        KnowledgeItem secondItem =
-                createPendingKnowledgeItem(2L, "PostgreSQL");
+        KnowledgeItem secondItem = createPendingKnowledgeItem(
+                USER_ID,
+                2L,
+                "PostgreSQL"
+        );
 
-        KnowledgeItem thirdItem =
-                createPendingKnowledgeItem(3L, "Redis");
+        KnowledgeItem thirdItem = createPendingKnowledgeItem(
+                USER_ID,
+                3L,
+                "Redis"
+        );
 
-        when(knowledgeItemRepository
-                .findByIndexingStatusOrderByIdAsc(
-                        KnowledgeIndexingStatus.PENDING
-                ))
-                .thenReturn(List.of(
-                        firstItem,
-                        secondItem,
-                        thirdItem
-                ));
+        preparePendingItems(List.of(
+                firstItem,
+                secondItem,
+                thirdItem
+        ));
 
-        when(knowledgeProcessingService
-                .indexKnowledgeItem(any(KnowledgeItem.class)))
-                .thenAnswer(invocation -> {
+        prepareSuccessfulIndexing(firstItem);
 
-                    KnowledgeItem item =
-                            invocation.getArgument(0);
+        prepareSuccessfulIndexing(secondItem);
 
-                    item.setIndexingStatus(
-                            KnowledgeIndexingStatus.COMPLETED
-                    );
-
-                    return item;
-                });
+        prepareSuccessfulIndexing(thirdItem);
 
         knowledgeIndexBackfillRunner.run(applicationArguments);
 
-        verify(knowledgeProcessingService)
+        InOrder inOrder = inOrder(knowledgeProcessingService);
+
+        inOrder.verify(knowledgeProcessingService)
                 .indexKnowledgeItem(firstItem);
 
-        verify(knowledgeProcessingService)
+        inOrder.verify(knowledgeProcessingService)
                 .indexKnowledgeItem(secondItem);
 
-        verify(knowledgeProcessingService)
+        inOrder.verify(knowledgeProcessingService)
                 .indexKnowledgeItem(thirdItem);
 
         verifyNoMoreInteractions(knowledgeProcessingService);
     }
 
+    // Verifies that failed indexing does not stop remaining items.
     @Test
     void shouldContinueWhenIndexingStatusIsFailed() {
 
-        KnowledgeItem firstItem =
-                createPendingKnowledgeItem(1L, "Spring Boot");
+        KnowledgeItem firstItem = createPendingKnowledgeItem(
+                USER_ID,
+                1L,
+                "Spring Boot"
+        );
 
-        KnowledgeItem secondItem =
-                createPendingKnowledgeItem(2L, "PostgreSQL");
+        KnowledgeItem secondItem = createPendingKnowledgeItem(
+                USER_ID,
+                2L,
+                "PostgreSQL"
+        );
 
-        when(knowledgeItemRepository
-                .findByIndexingStatusOrderByIdAsc(
-                        KnowledgeIndexingStatus.PENDING
-                ))
-                .thenReturn(List.of(firstItem, secondItem));
+        preparePendingItems(List.of(firstItem, secondItem));
 
         when(knowledgeProcessingService
                 .indexKnowledgeItem(firstItem))
@@ -149,16 +155,7 @@ class KnowledgeIndexBackfillRunnerTest {
                     return firstItem;
                 });
 
-        when(knowledgeProcessingService
-                .indexKnowledgeItem(secondItem))
-                .thenAnswer(invocation -> {
-
-                    secondItem.setIndexingStatus(
-                            KnowledgeIndexingStatus.COMPLETED
-                    );
-
-                    return secondItem;
-                });
+        prepareSuccessfulIndexing(secondItem);
 
         assertDoesNotThrow(() ->
                 knowledgeIndexBackfillRunner.run(
@@ -171,22 +168,35 @@ class KnowledgeIndexBackfillRunnerTest {
 
         verify(knowledgeProcessingService)
                 .indexKnowledgeItem(secondItem);
+
+        assertEquals(
+                KnowledgeIndexingStatus.FAILED,
+                firstItem.getIndexingStatus()
+        );
+
+        assertEquals(
+                KnowledgeIndexingStatus.COMPLETED,
+                secondItem.getIndexingStatus()
+        );
     }
 
+    // Verifies that unexpected indexing exceptions do not stop the runner.
     @Test
     void shouldContinueWhenIndexingThrowsException() {
 
-        KnowledgeItem firstItem =
-                createPendingKnowledgeItem(1L, "Spring Boot");
+        KnowledgeItem firstItem = createPendingKnowledgeItem(
+                USER_ID,
+                1L,
+                "Spring Boot"
+        );
 
-        KnowledgeItem secondItem =
-                createPendingKnowledgeItem(2L, "PostgreSQL");
+        KnowledgeItem secondItem = createPendingKnowledgeItem(
+                USER_ID,
+                2L,
+                "PostgreSQL"
+        );
 
-        when(knowledgeItemRepository
-                .findByIndexingStatusOrderByIdAsc(
-                        KnowledgeIndexingStatus.PENDING
-                ))
-                .thenReturn(List.of(firstItem, secondItem));
+        preparePendingItems(List.of(firstItem, secondItem));
 
         when(knowledgeProcessingService
                 .indexKnowledgeItem(firstItem))
@@ -194,16 +204,7 @@ class KnowledgeIndexBackfillRunnerTest {
                         "Embedding provider unavailable"
                 ));
 
-        when(knowledgeProcessingService
-                .indexKnowledgeItem(secondItem))
-                .thenAnswer(invocation -> {
-
-                    secondItem.setIndexingStatus(
-                            KnowledgeIndexingStatus.COMPLETED
-                    );
-
-                    return secondItem;
-                });
+        prepareSuccessfulIndexing(secondItem);
 
         assertDoesNotThrow(() ->
                 knowledgeIndexBackfillRunner.run(
@@ -216,21 +217,23 @@ class KnowledgeIndexBackfillRunnerTest {
 
         verify(knowledgeProcessingService)
                 .indexKnowledgeItem(secondItem);
+
+        assertEquals(
+                KnowledgeIndexingStatus.COMPLETED,
+                secondItem.getIndexingStatus()
+        );
     }
 
+    // Verifies that the runner requests only owned pending knowledge items.
     @Test
-    void shouldRetrieveOnlyPendingKnowledgeItems() {
+    void shouldRetrieveOnlyOwnedPendingKnowledgeItems() {
 
-        when(knowledgeItemRepository
-                .findByIndexingStatusOrderByIdAsc(
-                        KnowledgeIndexingStatus.PENDING
-                ))
-                .thenReturn(List.of());
+        preparePendingItems(List.of());
 
         knowledgeIndexBackfillRunner.run(applicationArguments);
 
         verify(knowledgeItemRepository)
-                .findByIndexingStatusOrderByIdAsc(
+                .findByIndexingStatusAndUserIsNotNullOrderByIdAsc(
                         KnowledgeIndexingStatus.PENDING
                 );
 
@@ -239,12 +242,96 @@ class KnowledgeIndexBackfillRunnerTest {
         verifyNoInteractions(knowledgeProcessingService);
     }
 
+    // Verifies that background indexing preserves ownership across users.
+    @Test
+    void shouldIndexPendingKnowledgeItemsForDifferentUsers() {
+
+        KnowledgeItem firstItem = createPendingKnowledgeItem(
+                USER_ID,
+                1L,
+                "Spring Boot"
+        );
+
+        KnowledgeItem secondItem = createPendingKnowledgeItem(
+                OTHER_USER_ID,
+                2L,
+                "PostgreSQL"
+        );
+
+        preparePendingItems(List.of(firstItem, secondItem));
+
+        prepareSuccessfulIndexing(firstItem);
+
+        prepareSuccessfulIndexing(secondItem);
+
+        knowledgeIndexBackfillRunner.run(applicationArguments);
+
+        InOrder inOrder = inOrder(knowledgeProcessingService);
+
+        inOrder.verify(knowledgeProcessingService)
+                .indexKnowledgeItem(firstItem);
+
+        inOrder.verify(knowledgeProcessingService)
+                .indexKnowledgeItem(secondItem);
+
+        assertEquals(
+                USER_ID,
+                firstItem.getUser().getId()
+        );
+
+        assertEquals(
+                OTHER_USER_ID,
+                secondItem.getUser().getId()
+        );
+
+        assertEquals(
+                KnowledgeIndexingStatus.COMPLETED,
+                firstItem.getIndexingStatus()
+        );
+
+        assertEquals(
+                KnowledgeIndexingStatus.COMPLETED,
+                secondItem.getIndexingStatus()
+        );
+
+        verifyNoMoreInteractions(knowledgeProcessingService);
+    }
+
+    // Configures the repository to return owned pending knowledge items.
+    private void preparePendingItems(List<KnowledgeItem> items) {
+
+        when(knowledgeItemRepository
+                .findByIndexingStatusAndUserIsNotNullOrderByIdAsc(
+                        KnowledgeIndexingStatus.PENDING
+                ))
+                .thenReturn(items);
+    }
+
+    // Simulates successful indexing of a knowledge item.
+    private void prepareSuccessfulIndexing(KnowledgeItem item) {
+
+        when(knowledgeProcessingService.indexKnowledgeItem(item))
+                .thenAnswer(invocation -> {
+
+                    item.setIndexingStatus(
+                            KnowledgeIndexingStatus.COMPLETED
+                    );
+
+                    return item;
+                });
+    }
+
+    // Creates a pending knowledge item with a simulated owner.
     private KnowledgeItem createPendingKnowledgeItem(
+            Long userId,
             Long id,
             String title
     ) {
 
+        User owner = mock(User.class);
+
         KnowledgeItem item = new KnowledgeItem(
+                owner,
                 title,
                 "https://example.com",
                 "Sample knowledge content"
@@ -252,15 +339,14 @@ class KnowledgeIndexBackfillRunnerTest {
 
         item.setId(id);
 
-        item.setStatus(
-                com.mindshelf.knowledge.KnowledgeItemStatus.COMPLETED
-        );
+        item.setStatus(KnowledgeItemStatus.COMPLETED);
 
-        item.setIndexingStatus(
-                KnowledgeIndexingStatus.PENDING
-        );
+        item.setIndexingStatus(KnowledgeIndexingStatus.PENDING);
 
         item.setSummary("Existing AI-generated summary");
+
+        // Allows owner IDs to be inspected only when required.
+        lenient().when(owner.getId()).thenReturn(userId);
 
         return item;
     }
