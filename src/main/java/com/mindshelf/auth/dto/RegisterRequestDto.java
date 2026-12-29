@@ -2,6 +2,7 @@ package com.mindshelf.auth.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 // Represents the information required to register a new user.
@@ -20,7 +21,11 @@ public record RegisterRequestDto(
         @Size(
                 min = 8,
                 max = 128,
-                message = "Password must contain between 15 and 128 characters"
+                message = "Password must contain between 8 and 128 characters"
+        )
+        @Pattern(
+                regexp = "(?s)^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[@#$%!&*]).*$",
+                message = "Password must contain an uppercase letter, a lowercase letter, a number and a special character (@#$%!&*)"
         )
         String password
 ) {
