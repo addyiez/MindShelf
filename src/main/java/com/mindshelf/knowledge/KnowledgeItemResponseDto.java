@@ -2,6 +2,7 @@ package com.mindshelf.knowledge;
 
 import java.time.Instant;
 
+// Represents a knowledge item returned to an authenticated user.
 public record KnowledgeItemResponseDto(
         Long id,
         String title,
@@ -14,6 +15,7 @@ public record KnowledgeItemResponseDto(
         Instant updatedAt
 ) {
 
+    // Converts a knowledge item entity into its API response.
     public static KnowledgeItemResponseDto from(KnowledgeItem item) {
         return new KnowledgeItemResponseDto(
                 item.getId(),

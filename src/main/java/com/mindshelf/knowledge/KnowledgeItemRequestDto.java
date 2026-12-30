@@ -3,6 +3,7 @@ package com.mindshelf.knowledge;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+// Represents the request data for creating or updating a knowledge item.
 public record KnowledgeItemRequestDto(
 
         @NotBlank(message = "Title is required")
