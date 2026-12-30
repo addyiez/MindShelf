@@ -45,3 +45,8 @@ src/main/resources/application.properties
 
 # Generated Maven dependency reports
 /dependency-tree.txt
+
+# Local database backups
+backups/
+*.dump
+*.backup
